@@ -158,7 +158,13 @@
     }
     // YouTube document.title format: "Video Title - YouTube" — strip site suffix
     if (source === 'youtube') {
-      cleanTitle = cleanTitle.replace(/\s*[-–—]\s*YouTube\s*$/i, '').trim()
+      // Remove notification counts like:
+      // "(3) Video", "[20] Video", "(99+) Video"
+    
+      cleanTitle = cleanTitle
+        .replace(/^[\(\[]\d+\+?[\)\]]\s*/,'')
+        .replace(/\s*[-–—]\s*YouTube\s*$/i,'')
+        .trim()
     }
 
     const description =
@@ -166,6 +172,19 @@
         'meta[property="og:description"]',
         'meta[name="description"]'
       ]) || ''
+
+      let finalDescription = description;
+
+      if (source === 'youtube' && !finalDescription) {
+        finalDescription =
+          document.querySelector(
+            'meta[name="description"]'
+          )?.content?.trim() ||
+          document.querySelector(
+            'yt-formatted-string#description'
+          )?.textContent?.trim() ||
+          '';
+      }
 
     let thumbnail =
       getMeta([
@@ -235,7 +254,7 @@
     send({
       url,
       title: cleanTitle || '',
-      description: description || '',
+      description: finalDescription || '',
       thumbnail: thumbnail || '',
       source,
       type,
