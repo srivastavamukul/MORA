@@ -17,6 +17,25 @@ describe('inferTitle — YouTube', () => {
   it('returns YouTube Video when no title provided', () => {
     expect(inferTitle('https://youtube.com/watch?v=abc', 'youtube', '')).toBe('YouTube Video')
   })
+
+  // Extractor strips "- YouTube" suffix before sending; normalizeCapture must not suppress the result
+  it('keeps title that had "- YouTube" suffix stripped by extractor', () => {
+    // extractor sends "How I Built This" (already stripped); normalizeCapture must not re-suppress
+    expect(inferTitle('https://youtube.com/watch?v=abc', 'youtube', 'How I Built This')).toBe('How I Built This')
+  })
+
+  it('captureItem preserves stripped YouTube title through full pipeline', () => {
+    const item = captureItem({
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      title: 'Never Gonna Give You Up',
+      source: 'youtube',
+      type: 'video',
+      thumbnail: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    })
+    expect(item).not.toBeNull()
+    expect(item.title).toBe('Never Gonna Give You Up')
+    expect(item.thumbnail).toBe('https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg')
+  })
 })
 
 describe('inferTitle — Pinterest', () => {

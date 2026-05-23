@@ -78,6 +78,7 @@ export function AppProvider({ children }) {
           import('../utils/enrichCapturedItem.js')
             .then(({ enrichCapturedItem }) => enrichCapturedItem(moraItem.url, moraItem))
             .then(enriched => {
+              console.log('[enrich] applying to item', moraItem.id, ':', enriched)
               if (!enriched) return
               setItems(prev => prev.map(item =>
                 item.id === moraItem.id

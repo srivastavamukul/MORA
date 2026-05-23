@@ -1,5 +1,5 @@
 import { captureItem } from './captureItem'
-import { deduplicateCapture } from './deduplicateCapture'
+import { deduplicateCapture, normalizeUrl } from './deduplicateCapture'
 
 const MAX_BRIDGE_PAYLOAD = 50
 
@@ -27,6 +27,21 @@ export function initBridge(setItems) {
           const { isDuplicate } = deduplicateCapture(next, candidate)
           if (isDuplicate) {
             batchOutcomes.push('duplicate')
+            // Duplicate arrived with a thumbnail the existing item lacks — merge it
+            if (candidate.thumbnail) {
+              const candNorm = normalizeUrl(candidate.url)
+              const idx = next.findIndex(
+                item => !item.thumbnail && normalizeUrl(item.url) === candNorm
+              )
+              if (idx !== -1) {
+                next[idx] = {
+                  ...next[idx],
+                  thumbnail: candidate.thumbnail,
+                  metadata: { ...next[idx].metadata, thumbnail: candidate.thumbnail },
+                }
+                changed = true
+              }
+            }
           } else {
             batchOutcomes.push(candidate.thumbnail ? 'added' : 'partial')
             next.push(candidate)

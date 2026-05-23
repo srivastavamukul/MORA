@@ -3,22 +3,11 @@ import { enrichCapturedItem } from '../enrichCapturedItem.js'
 
 // Minimal fetch mock helper
 function mockFetch(html, status = 200) {
-  const body = html
-    ? {
-        getReader: () => {
-          let done = false
-          return {
-            read: async () => {
-              if (done) return { done: true }
-              done = true
-              return { done: false, value: new TextEncoder().encode(html) }
-            },
-            cancel: async () => {},
-          }
-        },
-      }
-    : null
-  return vi.fn().mockResolvedValue({ ok: status === 200, status, body })
+  return vi.fn().mockResolvedValue({
+    ok: status === 200,
+    status,
+    text: async () => html ?? '',
+  })
 }
 
 beforeEach(() => {
@@ -213,5 +202,63 @@ describe('enrichCapturedItem — merge decisions', () => {
     const result = await enrichCapturedItem('https://example.com/', { title: 'Instagram Post' })
     // title updates but thumbnail is skipped
     expect(result?.thumbnail).toBeUndefined()
+  })
+})
+
+// --- Instagram fallback extraction ---
+
+describe('enrichCapturedItem — Instagram fallback (no OG tags)', () => {
+  const BARE_HTML = '<html><head><title>Instagram</title></head></html>'
+
+  it('returns type-based fallback for reel URL when no OG', async () => {
+    vi.stubGlobal('fetch', mockFetch(BARE_HTML))
+    const result = await enrichCapturedItem('https://www.instagram.com/reel/ABC123/', { title: 'Instagram Post' })
+    expect(result?.title).toBe('Instagram Reel')
+  })
+
+  it('includes username in fallback when present in URL', async () => {
+    vi.stubGlobal('fetch', mockFetch(BARE_HTML))
+    const result = await enrichCapturedItem('https://www.instagram.com/natgeo/reel/ABC123/', { title: 'Instagram Post' })
+    expect(result?.title).toBe('Instagram Reel by @natgeo')
+  })
+
+  it('extracts from JSON-LD VideoObject when present', async () => {
+    const html = `<html><head>
+      <script type="application/ld+json">
+        {"@type":"VideoObject","name":"Sunset timelapse","description":"Beautiful dusk","thumbnailUrl":"https://cdn.example.com/thumb.jpg"}
+      </script>
+    </head></html>`
+    vi.stubGlobal('fetch', mockFetch(html))
+    const result = await enrichCapturedItem('https://www.instagram.com/reel/ABC123/', { title: 'Instagram Post' })
+    expect(result?.title).toBe('Sunset timelapse')
+    expect(result?.description).toBe('Beautiful dusk')
+    expect(result?.thumbnail).toBe('https://cdn.example.com/thumb.jpg')
+  })
+
+  it('extracts from embedded JSON caption when present', async () => {
+    const html = `<html><head><script>window.__data={"text":"Amazing photo from the mountains"}</script></head></html>`
+    vi.stubGlobal('fetch', mockFetch(html))
+    const result = await enrichCapturedItem('https://www.instagram.com/p/XYZ/', { title: 'Instagram Post' })
+    expect(result?.title).toBe('Amazing photo from the mountains')
+    expect(result?.description).toBe('Amazing photo from the mountains')
+  })
+
+  it('parses useful HTML title pattern', async () => {
+    const html = '<html><head><title>Reel by @natgeo on Instagram</title></head></html>'
+    vi.stubGlobal('fetch', mockFetch(html))
+    const result = await enrichCapturedItem('https://www.instagram.com/reel/ABC123/', { title: 'Instagram Post' })
+    expect(result?.title).toBe('Reel by @natgeo on Instagram')
+  })
+
+  it('does NOT apply fallback when existing title is real (not placeholder)', async () => {
+    vi.stubGlobal('fetch', mockFetch(BARE_HTML))
+    const result = await enrichCapturedItem('https://www.instagram.com/reel/ABC123/', { title: 'My saved reel' })
+    expect(result).toBe(null)
+  })
+
+  it('does NOT apply Instagram fallback for non-Instagram URL with no OG', async () => {
+    vi.stubGlobal('fetch', mockFetch(BARE_HTML))
+    const result = await enrichCapturedItem('https://example.com/', { title: 'Instagram Post' })
+    expect(result).toBe(null)
   })
 })

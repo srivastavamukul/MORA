@@ -141,8 +141,12 @@
 
   setTimeout(() => {
     const titleTag = document.title || ''
+    // YouTube: og:title may be stale "YouTube" on SPA navigation — skip it and use document.title
+    const ogTitle = getMeta(['meta[property="og:title"]']) || ''
+    const effectiveOgTitle = (source === 'youtube' && ogTitle.toLowerCase().trim() === 'youtube') ? '' : ogTitle
+
     const rawTitle =
-      getMeta(['meta[property="og:title"]']) ||
+      effectiveOgTitle ||
       titleTag ||
       document.querySelector('h1')?.textContent?.trim() ||
       url.split('/').pop().replace(/[-_]/g, ' ') ||
@@ -151,6 +155,10 @@
     let cleanTitle = rawTitle.trim()
     if (!cleanTitle.includes(' ') && cleanTitle.includes('-')) {
       cleanTitle = cleanTitle.replace(/[-_]/g, ' ')
+    }
+    // YouTube document.title format: "Video Title - YouTube" — strip site suffix
+    if (source === 'youtube') {
+      cleanTitle = cleanTitle.replace(/\s*[-–—]\s*YouTube\s*$/i, '').trim()
     }
 
     const description =
